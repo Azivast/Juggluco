@@ -60,6 +60,21 @@ extern "C" JNIEXPORT void  JNICALL   fromjava(setCalibrateA)(JNIEnv *env, jclass
 extern "C" JNIEXPORT jboolean  JNICALL   fromjava(getCalibrateA)(JNIEnv *env, jclass cl) {
     return !settings->data()->DoNotCalibrateA;
     }
+/* Match a finger prick with the CGM value 10 minutes later, to compensate for the
+   interstitial glucose lag. Off = match at the time of the finger prick. */
+extern "C" JNIEXPORT void  JNICALL   fromjava(setCalibrateLag)(JNIEnv *env, jclass cl,jboolean val) {
+    settings->data()->calibrateLag=val;
+    }
+extern "C" JNIEXPORT jboolean  JNICALL   fromjava(getCalibrateLag)(JNIEnv *env, jclass cl) {
+    return settings->data()->calibrateLag;
+    }
+/* Send the calibrated stream and history values to Libreview instead of the raw sensor values. */
+extern "C" JNIEXPORT void  JNICALL   fromjava(setLibreviewCalibrated)(JNIEnv *env, jclass cl,jboolean val) {
+    settings->data()->libreviewCalibrated=val;
+    }
+extern "C" JNIEXPORT jboolean  JNICALL   fromjava(getLibreviewCalibrated)(JNIEnv *env, jclass cl) {
+    return settings->data()->libreviewCalibrated;
+    }
 
 
 extern "C" JNIEXPORT void  JNICALL   fromjava(setGoogleScan)(JNIEnv *env, jclass cl,jboolean val) {

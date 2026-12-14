@@ -975,6 +975,12 @@ public static native boolean getCalibratePast( );
 
 public static native void setCalibrateA(boolean val);
 public static native boolean getCalibrateA( );
+
+public static native void setCalibrateLag(boolean val);
+public static native boolean getCalibrateLag( );
+
+public static native void setLibreviewCalibrated(boolean val);
+public static native boolean getLibreviewCalibrated( );
 public static native void setStartTime(long milli);
 public static native int hasWatchNums(String ident);
 public static native void setHidefromSensorptr(long sensorptr,boolean hide);

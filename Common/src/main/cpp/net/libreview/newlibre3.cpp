@@ -39,6 +39,7 @@
 #endif
 
 #include "librelog.hpp"
+#include "libreviewcali.hpp"
 
 extern char *localestr;
 
@@ -135,14 +136,17 @@ return sprintf(buf,entry, factime,num,stamp, value);
 #define EXTRATIME 0
 #endif
 static_assert(sizeof(long long)==sizeof(int64_t), "");
-static int histel3_2str(const Glucose *el,const int64_t histor,char *buf) {
+static int histel3_2str(SensorGlucoseData *sens,const Glucose *el,const int64_t histor,char *buf) {
+	const float mgdL=libreviewMgdL(sens,*el);
+	if(std::isnan(mgdL))   //calibrated value outside what a history record can hold: no record
+		return 0;
 	char gmttime[25+EXTRATIME];
 	auto tim=el->gettime();
 	int mil=getmmsec();
 	TdatestringGMT(tim,mil,gmttime);
 	char timestr[30+EXTRATIME];
 	Tdatestringlocal(tim,mil,timestr);
-	return historyformat(buf,gmttime,mkhistrecord(histor,el->getid()),timestr,(float)el->getmgdL());
+	return historyformat(buf,gmttime,mkhistrecord(histor,el->getid()),timestr,mgdL);
 	}
 
 
@@ -245,7 +249,10 @@ bool getisviewed(time_t wastime) {
 		}
 	return false;
 	}
-static int addcurrent(char *buf,int64_t histor,const ScanData *el,bool &viewed) {
+static int addcurrent(SensorGlucoseData *sens,char *buf,int64_t histor,const ScanData *el,bool &viewed) {
+	const float mgdL=libreviewMgdL(sens,*el);
+	if(std::isnan(mgdL))   //calibrated value the stream could not have reported: no record
+		return 0;
 	char gmttime[25+EXTRATIME];
 	auto tim=el->gettime();
 	int mil=getmmsec();
@@ -255,7 +262,7 @@ static int addcurrent(char *buf,int64_t histor,const ScanData *el,bool &viewed) 
 	int64_t recordnum=mkhistrecord(histor,el->getid());
 	viewed=getisviewed(tim) ;
 	const char *isviewed=viewed?"true":"false";
-	return sprintf(buf,onecurrent, trendName[el->tr],isviewed,gmttime,recordnum,timestr,(float)el->getmgdL());
+	return sprintf(buf,onecurrent, trendName[el->tr],isviewed,gmttime,recordnum,timestr,mgdL);
 	}
 //uint16_t lastLifeCountReceived;
 
@@ -282,7 +289,7 @@ static int sendallcurrent(uint32_t nu,SensorGlucoseData *sens,char *buf,int *las
 		const ScanData *el=startstream+i;
 		if(el->current(i)) {
 			int64_t histor=libreviewSensorNameID(sens);
-			int wrote=addcurrent(buf,histor,el,viewed);
+			int wrote=addcurrent(sens,buf,histor,el,viewed);
 			return wrote;
 			}
 		}
@@ -306,9 +313,11 @@ int allhistory(SensorGlucoseData *sens,char *buf,uint32_t *lasttime,int *nextnum
 	for(;iter<=endpos;iter++) {
 		const Glucose *gl=sens->getglucose(iter);
 		if(gl->valid()) {
-			pos+=histel3_2str(gl,histor,buf+pos);
-			*lasttime=gl->gettime();
-			buf[pos++]=',';
+			if(const int wrote=histel3_2str(sens,gl,histor,buf+pos)) {
+				pos+=wrote;
+				*lasttime=gl->gettime();
+				buf[pos++]=',';
+				}
 			}
 		}
 	if(pos)

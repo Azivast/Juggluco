@@ -320,6 +320,8 @@ struct Calibraties {
             return true;
             }
     int  removeCali(uint32_t tim) {
+         if(!caliNr)
+             return -1;
          CaliPara *last=caliPara+caliNr-1;
          if(last->time==tim) {
             LOGGER("removeCali(%u) last\n",tim);

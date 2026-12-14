@@ -933,6 +933,11 @@ public static void  config(MainActivity act, View settingsview,CheckDirectionBox
    libreisviewed.setOnCheckedChangeListener( (buttonView,  isChecked) -> {
       Natives.setLibreIsViewed(isChecked);
       });
+   /* Upload the calibrated stream and history values instead of the raw sensor values. */
+   var librecalibrated=getcheckbox(act,R.string.libreviewcalibrated,Natives.getLibreviewCalibrated());
+   librecalibrated.setOnCheckedChangeListener( (buttonView,  isChecked) -> {
+      Natives.setLibreviewCalibrated(isChecked);
+      });
 
    int[] nochangeamounts={0};
    var numbers=getcheckbox(act,R.string.sendamounts,Natives.getSendNumbers());
@@ -957,8 +962,8 @@ public static void  config(MainActivity act, View settingsview,CheckDirectionBox
    var receiverIdstr=getlabel(act,""+recid);
    final Layout layout=new Layout(act, (lay, w, h) -> {
        return new int[] {w,h};}, 
-                new View[]{emaillabel,email},new View[]{passlabel,editpass,russia},new View[]{clear,accountid,getaccountid},new View[]{statusview},new View[]{ librecurrent,newLibre3,receiverIdstr}, new View[]{sendtolibreview,libreisviewed,numbers},new View[]{send,help,cancel,ok});
-    layout.portraitLayout(new View[]{emaillabel,email},new View[]{passlabel,editpass},new View[]{accountid,getaccountid},new View[]{newLibre3,receiverIdstr},new View[]{statusview},new View[]{ librecurrent,libreisviewed}, new View[]{sendtolibreview,numbers},
+                new View[]{emaillabel,email},new View[]{passlabel,editpass,russia},new View[]{clear,accountid,getaccountid},new View[]{statusview},new View[]{ librecurrent,newLibre3,receiverIdstr}, new View[]{sendtolibreview,libreisviewed,numbers},new View[]{librecalibrated},new View[]{send,help,cancel,ok});
+    layout.portraitLayout(new View[]{emaillabel,email},new View[]{passlabel,editpass},new View[]{accountid,getaccountid},new View[]{newLibre3,receiverIdstr},new View[]{statusview},new View[]{ librecurrent,libreisviewed}, new View[]{sendtolibreview,numbers},new View[]{librecalibrated},
 new View[]{russia,clear,help},
     new View[]{send,cancel,ok});
 

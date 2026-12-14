@@ -1,6 +1,8 @@
 #include "LibreHist.hpp"
 #include "libreview.hpp"
 #include "librelog.hpp"
+#include <cmath>
+#include "libreviewcali.hpp"
 /*
 bool startedwithStreamhistory(const SensorGlucoseData *sensdata) {
 	const bool userealhistory= (sensdata->getinfo()->libreviewnotsendHistory>= sensdata->getinfo()->startedwithStreamhistory)||!sensdata->pollcount();
@@ -89,7 +91,9 @@ LibreHist  libreRealHistory(SensorGlucoseData *sens,uint32_t starttime,uint32_t 
 	for(;iter<endpos;iter++) {
 		const Glucose *gl=sens->getglucose(iter);
 		if(gl->valid()&&!info->isLibreSend(iter)) {
-			list[uitit++]={.ti=gl->gettime(),.mgdL=gl->getmgdL(),.id=(uint16_t)(gl->getid())};
+			const float mgdL=libreviewMgdL(sens,*gl);
+			if(!std::isnan(mgdL))   //calibrated value outside what a history record can hold: no record
+				list[uitit++]={.ti=gl->gettime(),.mgdL=(uint16_t)std::lround(mgdL),.id=(uint16_t)(gl->getid())};
 			}
 		}
 	LIBRELOGGER("startit=%d nr=%d\n",startit,uitit);

@@ -439,6 +439,9 @@ struct Tings {
         uint8_t numbers;
         uint8_t reserved;
     } clarity;
+    // Same rule: new persistent fields only at the end, so the mmap offsets above stay valid.
+    uint8_t calibrateLag;         // 1 = match a finger prick with the CGM value 10 minutes later
+    uint8_t libreviewCalibrated;  // 1 = send calibrated stream/history values to Libreview
 
 static bool meterMatch(const struct GlucoseMeter &meter,const std::string_view deviceName,uint8_t *address)  {
     if(address) {

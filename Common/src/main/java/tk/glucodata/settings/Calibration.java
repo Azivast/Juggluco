@@ -82,11 +82,16 @@ static public void show(MainActivity act,View parent) {
    calibrateA.setOnCheckedChangeListener( (buttonView,  isChecked)-> {
           Natives.setCalibrateA(isChecked);
           });
+   /* Match the finger prick with the CGM value 10 minutes later, for the interstitial lag. */
+   var calibratelag=getcheckbox(act,act.getString(R.string.calibratelag),Natives.getCalibrateLag());
+   calibratelag.setOnCheckedChangeListener( (buttonView,  isChecked) -> {
+          Natives.setCalibrateLag(isChecked);
+          });
   View[][] views;
   if(isWearable) {
         var buttons=new View[]{docalibrate,close};
         views=new View[][]{new View[]{calibrateA},
-       new View[]{bloodvar,spinner},buttons,new View[]{calibratepast},new View[]{allvalues}} ;
+       new View[]{calibratelag},new View[]{bloodvar,spinner},buttons,new View[]{calibratepast},new View[]{allvalues}} ;
     }
     else {
        var help=getbutton(act, R.string.helpname);
@@ -95,7 +100,7 @@ static public void show(MainActivity act,View parent) {
             });
          var  buttons=new View[]{help,docalibrate,close};
          var lastrow=new View[]{allvalues,calibratepast} ;
-        views=new View[][]{new View[]{calibrateA}, new View[]{bloodvar,spinner},buttons,     lastrow};
+        views=new View[][]{new View[]{calibrateA,calibratelag}, new View[]{bloodvar,spinner},buttons,     lastrow};
         };
     ViewGroup  layout=new Layout(act, (lay, w, h) -> { return new int[] {w,h};},views );
   if(isWearable) {

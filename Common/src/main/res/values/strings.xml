@@ -188,6 +188,7 @@
  <string name="spacedand">" and "</string>
     <string name="disturb">Disturb</string>
     <string name="uselibreview">Send to Libreview</string>
+    <string name="libreviewcalibrated">Send calibrated values</string>
     <string name="libreviewname">Libreview</string>
     <string name="sendnow">Send now</string>
     <string name="blueormirror">"Sensor via Bluetooth" should be turned on or this should be configured as a mirror</string>
@@ -421,6 +422,7 @@
  <string name="calibration">Calibration</string>
  <string name="exclude">Exclude</string>
  <string name="calibratepast">Apply to past</string>
+ <string name="calibratelag">Compensate 10 min lag</string>
  <string name="bloodvar">Blood glucose:</string>
  <string name="calibrate_a">Change slope</string>
  <string name="calibrated">Calibrated</string>

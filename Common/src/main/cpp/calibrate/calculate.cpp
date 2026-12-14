@@ -24,12 +24,54 @@
 #include <math.h>
 #include <algorithm>
 #include <numeric>
+#include <type_traits>
 #include "secs.h"
 #include "SensorGlucoseData.hpp"
 #include "nums/numdata.hpp"
 #include "sensoren.hpp"
 #include "calibrateValue.hpp"
+#include "settings/settings.hpp"
 constexpr const int maxdifference=3*60;
+/* Libre 3 (and later) interstitial glucose trails capillary blood by about ten minutes; a
+   finger prick is matched with the CGM value that many seconds later. Other sensors keep
+   being matched at the prick's own time. */
+constexpr const uint32_t calibratelagsecs=10*60;
+static inline uint32_t bloodlagsecs(const SensorGlucoseData *sens) {
+    return (settings->data()->calibrateLag&&sens&&sens->isLibre3())?calibratelagsecs:0;
+    }
+/* Time of the CGM sample the last calculate<DT>() was built against. A calibration is
+   stamped with it so that a forward only fit starts where its data is, instead of where the
+   prick that happened to trigger the recomputation is. */
+static thread_local uint32_t calibratematchtime=0;
+/* The prick time a stored entry was built from (its stamp minus the lag). */
+static inline uint32_t pricktime(const SensorGlucoseData *sens,uint32_t stamp) {
+    const uint32_t lag=bloodlagsecs(sens);
+    return stamp>lag?stamp-lag:0;
+    }
+/* An entry is stamped with the CGM sample it was matched against, which sits on the sensor's
+   own sample grid, so it is not exactly prick time + lag (a 5 minute history puts it up to
+   one interval later). Find the entry belonging to a prick by its prick time and remove it;
+   removing by the exact stamp silently misses and leaves the entry to be dropped later. */
+template <typename Cali>
+static int removeCaliPrick(const SensorGlucoseData *sens,Cali &cali,uint32_t tim) {
+    int best=-1;
+    uint32_t bestdiff=UINT32_MAX;
+    for(uint32_t i=0;i<cali.caliNr;++i) {
+        const uint32_t pt=pricktime(sens,cali.caliPara[i].time);
+        const uint32_t diff=pt>tim?pt-tim:tim-pt;
+        if(diff<=300&&diff<bestdiff) {
+            bestdiff=diff;
+            best=static_cast<int>(i);
+            }
+        }
+    if(best<0) {
+        LOGGER("removeCaliPrick(%u): no entry within 300 s\n",tim);
+        return -1;
+        }
+    LOGGER("removeCaliPrick(%u): removing position %d\n",tim,best);
+    cali.removeCaliPos(best);
+    return best;
+    }
 extern vector<Numdata*> numdatas;
 template <typename DT> const DT *getdata(const SensorGlucoseData *sens,int pos);
 template<>
@@ -117,11 +159,11 @@ static void removeCalibrationThread(const uint32_t tim) {
             {
                 const std::lock_guard<std::mutex> lock(caliMutex);
                 auto calibrate = make_calibrator<ScanData>(sens);
-                int rempos=calibrate.removeCali(tim);
+                int rempos=removeCaliPrick(sens,calibrate.cali,tim);
                 calibrate.reCalcCali(rempos);
                 if(sens->hasHistory()) {
                     auto calibrate = make_calibrator<Glucose>(sens);
-                    int rempos=calibrate.removeCali(tim);
+                    int rempos=removeCaliPrick(sens,calibrate.cali,tim);
                     calibrate.reCalcCali(rempos);
                     }
             }
@@ -350,6 +392,14 @@ uint32_t getfirsttime<Glucose>(const SensorGlucoseData *sens) {
        return sens->getfirsttimehistory();
     }
 template <typename DT> CalcPara calculate(const SensorGlucoseData *sens, const uint32_t newtime) {
+   /* One fit for both series, computed against the 1 minute stream: that sample exists a
+      minute after tim+lag, so the calibration is ready long before the 5 minute history for
+      that moment has arrived, and stream and history are corrected by the same numbers. */
+   if constexpr (std::is_same_v<std::remove_cv_t<DT>, Glucose>) {
+        if(sens->pollcount()>0)
+            return calculate<ScanData>(sens, newtime);
+        }
+   calibratematchtime=0;
    const int maxdiff=std::max(getinterval<DT>(sens),3*60);
  #ifndef NOLOG
     const char *name=givename<DT>();
@@ -371,6 +421,7 @@ template <typename DT> CalcPara calculate(const SensorGlucoseData *sens, const u
         for(const Num *num=endnum-1;num>=begnum;--num) {
             if(numdata->valid(num)) {
                 const uint32_t numtim=num->gettime();
+                const uint32_t cgmtime=numtim+bloodlagsecs(sens);
                 if(numtim<oldtime) {    
                     break;
                     }
@@ -384,13 +435,15 @@ template <typename DT> CalcPara calculate(const SensorGlucoseData *sens, const u
                     }
                 if(!num->calibrator(bloodvar))
                     continue;
-                auto [posafter,after]=findNextCGM<DT>(sens,startsen,endsen,numtim,maxdiff);
+                auto [posafter,after]=findNextCGM<DT>(sens,startsen,endsen,cgmtime,maxdiff);
                 if(posafter<0)
                     continue;
                 double weight=mkweight(newtime-numtim);
                 if(weight<=0.0)
                     continue;
                 uint32_t timeafter=after->gettime(); 
+                if(timeafter>calibratematchtime)
+                    calibratematchtime=timeafter;
                 const double mgdLafter= after->getmgdL();
                 if(mgdLafter<=minmgdL) {
                     LOGGER("%s: calibrate calculate %d too low\n",name,mgdLafter);
@@ -424,7 +477,7 @@ template <typename DT> CalcPara calculate(const SensorGlucoseData *sens, const u
                         LOGGER("%s: calibrate calculate %d too high\n",name,mgdLbefore);
                         continue;
                         }
-                    streamvalue=mgdLbefore + ((mgdLafter - mgdLbefore)*(numtim - timebefore))/(timeafter - timebefore);
+                    streamvalue=mgdLbefore + ((mgdLafter - mgdLbefore)*(cgmtime - timebefore))/(timeafter - timebefore);
                     endsen=posbefore;
                     }
                 else {
@@ -509,6 +562,8 @@ struct HistCalibrator:Calibrator {
 template <typename DT,typename Sens,typename Cali>
  void Calibrator<DT,Sens,Cali>::reCalcCali( int fromnr) {
     int caliNr=cali.caliNr;
+    if(fromnr<0)
+        fromnr=0;
     if(fromnr>=caliNr) {
         return;
         } 
@@ -516,13 +571,13 @@ template <typename DT,typename Sens,typename Cali>
     auto *caliPara=cali.caliPara;
     int uititer=fromnr;
     for(int it=fromnr;it<caliNr;++it) {
-        const auto [a,b,weight]=calculate(caliPara[it].time);
-        if(isnan(a)) {
-            LOGGER("reCalcCali %d a is nan\n",it);
-            continue;
-            }
-        if(isnan(b)) {
-            LOGGER("reCalcCali %d b is nan\n",it);
+        const auto [a,b,weight]=calculate(pricktime(sens,caliPara[it].time));
+        if(isnan(a)||isnan(b)) {
+            /* No fit for this entry right now (e.g. its samples are not there yet). Keep what
+               is stored instead of deleting it: a recompute must never shrink the history. */
+            LOGGER("reCalcCali %d no fit, keeping the stored entry\n",it);
+            caliPara[uititer]=caliPara[it];
+            ++uititer;
             continue;
             }
         caliPara[uititer].time=caliPara[it].time;
@@ -540,7 +595,7 @@ template <typename DT,typename Sens,typename Cali>
 #endif
     int rempos=-1;
     if(oldtime)
-        rempos=cali.removeCali(oldtime);
+        rempos=removeCaliPrick(sens,cali,oldtime);
     const auto [a,b,weight]=calculate( newtime);
     if(isnan(a)) {
         LOGGER("%s: changeCali a is nan\n",name);
@@ -557,7 +612,10 @@ template <typename DT,typename Sens,typename Cali>
       {
     const std::lock_guard<std::mutex> lock(caliMutex);
     if(num<numdata->end()&&num->gettime()==newtime) {
-        int calpos=cali.addCali(newtime,weight,a,b);
+        /* Stamp with the CGM sample the fit was built against, so the correction starts where
+           that data is and not at whichever prick triggered the recomputation. */
+        const uint32_t stamptime=calibratematchtime?calibratematchtime:newtime;
+        int calpos=cali.addCali(stamptime,weight,a,b);
         if(rempos>=0&&oldtime<=newtime)
             reCalcCali(rempos);
          else {
@@ -583,12 +641,19 @@ static std::pair<int,bool> calibrateIndices2(const vector<int> &sens,uint32_t ol
             auto *sensor=sensors->getSensorData(index);
             allsuccess&=make_calibrator<ScanData>(sensor).changeCali(oldtime,tim,num,numdata);
             int waithere;
-            if(sensor->hasHistory()) {
+            if(sensor->pollcount()>0) {
                 allsuccess&=make_calibrator<Glucose>(sensor).changeCali(oldtime,tim,num,numdata);
-                waithere=sensor->isLibre3()?21:31;
+                /* Matched against the stream, whose sample for tim+lag exists about a minute
+                   later; keep upstream's 5 minutes when there is no lag to wait for. */
+                const int lagmins=bloodlagsecs(sensor)/60;
+                waithere=lagmins?lagmins+2:5;
+                }
+            else if(sensor->hasHistory()) {
+                allsuccess&=make_calibrator<Glucose>(sensor).changeCali(oldtime,tim,num,numdata);
+                waithere=(sensor->isLibre3()?21:31)+bloodlagsecs(sensor)/60;
                 }
             else
-                waithere=5;
+                waithere=5+bloodlagsecs(sensor)/60;
             if(waithere>minwait)
                 minwait=waithere;
             }
@@ -654,13 +719,18 @@ static void calibrateLastThread() {
       prctl(PR_SET_NAME, "CaliLast", 0, 0, 0);
 #endif
     uint32_t previoustime=0;
+    const SensorGlucoseData *prevsens=nullptr;
     for(auto index:sensindices) {
         LOGGER("calibrateLastThread sensor %d\n",index);
-        const auto *calis=sensors->getSensorData(index)->getinfo()->calis;
+        const SensorGlucoseData *sensor=sensors->getSensorData(index);
+        const auto *calis=sensor->getinfo()->calis;
         auto tim=calis[0].lastCalibrated();
-        if(tim>previoustime)
+        if(tim>previoustime) {
             previoustime=tim;
+            prevsens=sensor;
+            }
         }
+   previoustime=pricktime(prevsens,previoustime);
    Numdata *numdata=getherenums();
     while(true) { 
          Num *start=numdata->begin();

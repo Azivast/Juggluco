@@ -33,6 +33,7 @@
 #include "SensorGlucoseData.hpp"
 #include "settings/settings.hpp"
 #include "libreview.hpp"
+#include "libreviewcali.hpp"
 #ifdef LIBRENUMBERS
 #include "librenumbers.hpp"
 #endif
@@ -142,8 +143,11 @@ static char *librehistel(const LibreHistEl *el,const int64_t histor,char *buf) {
                "timestamp": "2023-09-08T21:57:38.000+02:00"
             } */
 
-static char *libreScanel(const ScanData &scanel,const int16_t  nr,char *ptr) {
-    const auto mgdL= scanel.getmgdL();
+static char *libreScanel(SensorGlucoseData *sens,const ScanData &scanel,const int16_t  nr,char *ptr) {
+    const double value=libreviewMgdL(sens,scanel);
+    if(std::isnan(value))   //calibrated value the stream could not have reported: no record
+        return ptr;
+    const auto mgdL=(int)std::lround(value);
     valuestart(ptr, mgdL);
     int mil=0;
     ptr+=TdatestringGMT(scanel.gettime(),mil,ptr);
@@ -292,10 +296,13 @@ static LibreHist  librehistory(SensorGlucoseData *sensdata,uint32_t starttime,ui
             break;
         for(;iter->id<=nextid;) {
     //        LIBRELOGGER("id %d\n",iter->id);
-            timesum+=iter->t;
-            glusum+=iter->g;
+            const float mgdL=libreviewMgdL(sensdata,*iter);
             useddata=iter;
-            ++num;
+            if(!std::isnan(mgdL)) {
+                timesum+=iter->t;
+                glusum+=mgdL;
+                ++num;
+                }
             do {
                if(++iter>laststream)
                 goto ENDINLOOP;
@@ -303,9 +310,13 @@ static LibreHist  librehistory(SensorGlucoseData *sensdata,uint32_t starttime,ui
             }
         ENDINLOOP:
         if(num) {
-            list[datuit].ti=timesum/num;
-            list[datuit].mgdL=(int16_t) round(glusum/num);
-            list[datuit++].id=id;    
+            const int mgdL=(int)round(glusum/num);
+            //a history record can only hold what the sensor itself could have stored
+            if(mgdL>=38&&mgdL<=501) {
+                list[datuit].ti=timesum/num;
+                list[datuit].mgdL=(int16_t)mgdL;
+                list[datuit++].id=id;
+                }
         //    LIBRELOGGER("in id=%d\n",id);
             }
         id+=periodmin;
@@ -764,9 +775,12 @@ int startsensor=0;
                 for(const ScanData *iter=&scans[scanoff+startid];iter<endscans;++iter) {
                     ++id;
                     if(iter->valid()&&iter->gettime()>starttimeiter) {
-                        uitptr=libreScanel(*iter, id,uitptr);
-                        *uitptr++=',';
-                        ++scansiter;
+                        char *const before=uitptr;
+                        uitptr=libreScanel(sensdata,*iter, id,uitptr);
+                        if(uitptr>before) {
+                            *uitptr++=',';
+                            ++scansiter;
+                            }
                         }
                     }
                 scanids[i]=id;
