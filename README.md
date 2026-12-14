@@ -1,4 +1,26 @@
 ![value](valuemmolL.png)
+# Disclaimer
+
+> [!CAUTION]
+> The changes in this fork have not been properly tested or verified. They were made specifically for the FreeStyle Libre 3+ and may break compatibility with other sensors. They may not work correctly with the Libre 3+ either.
+> 
+> Do not use this fork if you do not understand the risks. If you are not prepared to review and verify these changes yourself, use upstream instead.
+> 
+> **This fork changes the readings.** The data it uploads to Libreview is calibrated data, not raw sensor data, so anyone reading it there (such as your care provider) sees the adjusted values. Bad calibrations will lead to bad data, which cannot be corrected once uploaded to libreview.
+> 
+> Nothing here is medical advice. I am not responsible for your health or safety.
+> Always verify with a finger prick before making treatment decisions.
+
+## What does this fork do?
+
+- Calibrations wait 10 minutes before getting the cgm value to compare against finger-prick. This accounts for the delay between interstitial glucose and capillary blood glucose readings.  
+  Settings → Calibration → Compensate 10 min lag
+- Stream and History are no longer calibrated independently, instead stream is calibrated and the same fit is applied to history. This should make sure that the two can never drift apart and that they always "overlap", the way an uncalibrated sensor's stream and history do.
+- Calibrated data can be uploaded to Libreview, instead of the raw sensor values.  
+  Settings → Exchange data → Libreview → Send calibrated values
+
+
+
 # Juggluco
 Libre 2/2+/3/3+, Sibionics GS1, Dexcom G7/1+, Accu-Chek, CareSensAir, Aidex X
 
